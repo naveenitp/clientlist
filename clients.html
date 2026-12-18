@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Clients · SMS Clients</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>document.documentElement.dataset.theme=localStorage.getItem("smsTheme")||"glass"</script>
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap"><div id="nav"></div>
+<div id="stats" class="stats"></div>
+<div class="tools"><input id="q" type="search" placeholder="Search clients…"><button id="vC">Cards</button><button id="vT">List</button><span class="sp"></span><button id="bR">↻ Refresh</button><a href="index.html"><button class="p">+ Add client</button></a></div>
+<div id="list"></div></div>
+<script src="app.js"></script>
+<script>
+mountNav("list");
+let H=[],R=[],view=localStorage.getItem("smsView")||"cards",sort={i:null,d:1},hl=new URLSearchParams(location.search).get("new");
+const val=(r,i)=>r.values[i]??"";
+async function load(){
+  if(!ok()){$("list").innerHTML=connectHTML();return}
+  $("list").innerHTML='<div class="empty panel">Loading from Google Sheets…</div>';
+  try{const j=await api("list");H=j.headers;R=j.rows.filter(r=>r.values.some(v=>String(v).trim()!==""));
+    if(hl)hl=R.length?String(Math.max(...R.map(r=>r._row))):null;render()}
+  catch(e){$("list").innerHTML=`<div class="empty panel">${esc(e.message)}</div>`}
+}
+function render(){
+  const ai=H.findIndex(isAdded),ni=H.findIndex(h=>typeOf(h)==="number");
+  const wk=ai<0?0:R.filter(r=>Date.now()-new Date(String(val(r,ai)).replace(" ","T"))<6048e5).length;
+  $("stats").innerHTML=`<div class="stat panel"><b>${R.length}</b><span>Total clients</span></div>`+(ai<0?"":`<div class="stat panel"><b>${wk}</b><span>Added this week</span></div>`)+(ni<0?"":`<div class="stat panel"><b>${R.reduce((a,r)=>a+(+val(r,ni)||0),0).toLocaleString()}</b><span>Total ${esc(H[ni])}</span></div>`);
+  $("vC").className=view==="cards"?"p":"";$("vT").className=view==="table"?"p":"";
+  const q=$("q").value.trim().toLowerCase();
+  let l=R.filter(r=>!q||r.values.some(v=>String(v).toLowerCase().includes(q)));
+  if(sort.i!=null)l.sort((a,b)=>{const x=val(a,sort.i),y=val(b,sort.i);return(typeOf(H[sort.i])==="number"?(+x||0)-(+y||0):String(x).localeCompare(String(y)))*sort.d});
+  else l.sort((a,b)=>b._row-a._row);
+  if(!R.length)return $("list").innerHTML='<div class="empty panel">No clients yet. Click “Add client” to create the first one.</div>';
+  if(!l.length)return $("list").innerHTML='<div class="empty panel">No matches.</div>';
+  if(view==="cards"){
+    const chipIdx=H.map((h,i)=>i).filter(i=>i>1&&!isAdded(H[i])).slice(0,3);
+    $("list").innerHTML='<div class="grid">'+l.map((r,k)=>`<div class="card panel${String(r._row)===hl?" new":""}" data-r="${r._row}" style="animation-delay:${Math.min(k,12)*35}ms"><div class="ch">${avatar(val(r,0))}<div style="min-width:0"><h3>${esc(val(r,0)||"Untitled")}</h3><div class="sub">${esc(H.length>1?val(r,1):"")}</div></div></div><div class="chips">${chipIdx.filter(i=>val(r,i)!=="").map(i=>`<span class="chip" title="${esc(H[i])}">${esc(val(r,i))}</span>`).join("")}</div></div>`).join("")+"</div>";
+  }else{
+    $("list").innerHTML='<div class="panel tw"><table><thead><tr>'+H.map((h,i)=>`<th data-s="${i}">${esc(h)}${sort.i===i?(sort.d>0?" ▲":" ▼"):""}</th>`).join("")+"</tr></thead><tbody>"+l.map(r=>`<tr data-r="${r._row}">`+H.map((h,i)=>`<td>${esc(val(r,i))}</td>`).join("")+"</tr>").join("")+"</tbody></table></div>";
+  }
+  if(hl){const el=$("list").querySelector(`[data-r="${hl}"]`);el&&el.scrollIntoView({block:"center",behavior:"smooth"});hl=null}
+}
+$("list").onclick=e=>{
+  const th=e.target.closest("[data-s]");if(th){const i=+th.dataset.s;sort=sort.i===i?{i,d:-sort.d}:{i,d:1};return render()}
+  const it=e.target.closest("[data-r]");if(it)detail(+it.dataset.r);
+};
+$("q").oninput=render;$("bR").onclick=load;
+$("vC").onclick=()=>{view="cards";localStorage.setItem("smsView",view);render()};
+$("vT").onclick=()=>{view="table";localStorage.setItem("smsView",view);render()};
+function link(h,v){if(!v)return"—";const e=esc(v);
+  if(/mail/i.test(h)&&/@/.test(v))return`<a href="mailto:${e}">${e}</a>`;
+  if(/phone|mobile|whatsapp/i.test(h))return`<a href="tel:${e}">${e}</a>`;return e}
+function detail(row){
+  const r=R.find(x=>x._row===row);if(!r)return;
+  const o=openModal(`<div class="hero">${avatar(val(r,0))}<div><h2>${esc(val(r,0)||"Untitled")}</h2><div class="sub">${esc(H.length>1?val(r,1):"")}</div></div></div><div class="kv">`+H.map((h,i)=>i<2?"":`<div><small>${esc(h)}</small><span>${link(h,val(r,i))}</span></div>`).join("")+`</div><div class="ft"><button class="d" id="mD">Delete</button><button id="mE">Edit</button><button class="p" id="mC">Close</button></div>`);
+  o.querySelector("#mC").onclick=o._close;
+  o.querySelector("#mE").onclick=()=>{o._close();edit(r)};
+  const d=o.querySelector("#mD");
+  d.onclick=async()=>{if(!d.dataset.s){d.dataset.s=1;d.textContent="Tap again to confirm";return}
+    d.disabled=true;try{await api("delete",{row});o._close();toast("Client deleted");load()}catch(e){toast(e.message);d.disabled=false}};
+}
+function edit(r){
+  const o=openModal(`<h2>Edit client</h2><div class="fg">`+H.map((h,i)=>isAdded(h)?"":`<div><label>${esc(h)}</label><input data-h="${esc(h)}" type="${typeOf(h)}" value="${esc(val(r,i))}"></div>`).join("")+`</div><div class="ft"><button id="eX">Cancel</button><button class="p" id="eS">Save changes</button></div>`);
+  o.querySelector("#eX").onclick=o._close;
+  o.querySelector("#eS").onclick=async()=>{const values={};o.querySelectorAll("[data-h]").forEach(i=>values[i.dataset.h]=i.value.trim());
+    const b=o.querySelector("#eS");b.disabled=true;b.textContent="Saving…";
+    try{await api("update",{row:r._row,values});o._close();toast("Client updated ✓");load()}catch(e){toast(e.message);b.disabled=false;b.textContent="Save changes"}};
+}
+load();
+</script></body></html>

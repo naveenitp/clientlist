@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Add client · SMS Clients</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>document.documentElement.dataset.theme=localStorage.getItem("smsTheme")||"glass"</script>
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap"><div id="nav"></div><div id="main"></div></div>
+<script src="app.js"></script>
+<script>
+mountNav("add");
+let H=[];
+async function init(){
+  if(!ok()){$("main").innerHTML=connectHTML();return}
+  $("main").innerHTML='<div class="empty panel">Loading fields from Google Sheets…</div>';
+  try{H=(await api("list")).headers;draw()}catch(e){$("main").innerHTML=`<div class="empty panel">${esc(e.message)}</div>`}
+}
+function draw(){
+  $("main").innerHTML=`<div class="formp panel"><h1>Add client</h1><div class="sub">Saved straight to your Google Sheet.</div><div class="fg">`+
+  H.map((h,i)=>isAdded(h)?"":`<div><label>${esc(h)}</label><input data-h="${esc(h)}" type="${typeOf(h)}"></div>`).join("")+
+  `</div><div id="nf" style="margin-top:14px"><button id="bF">+ Add field</button></div><div class="ft"><button class="p" id="bS">Save client</button></div></div>`;
+  $("bS").onclick=save;$("bF").onclick=newField;
+  const f=$("main").querySelector("input");f&&f.focus();
+}
+function newField(){
+  $("nf").innerHTML=`<div style="display:flex;gap:8px"><input id="fn" placeholder="New field name"><button class="p" id="fy">Add</button></div>`;
+  $("fn").focus();
+  $("fy").onclick=async()=>{const n=$("fn").value.trim();if(!n)return;$("fy").disabled=true;
+    try{const vals={};document.querySelectorAll("[data-h]").forEach(i=>vals[i.dataset.h]=i.value);await api("addColumn",{name:n});H.push(n);draw();
+      document.querySelectorAll("[data-h]").forEach(i=>{if(vals[i.dataset.h])i.value=vals[i.dataset.h]});toast("Field added")}
+    catch(e){toast(e.message);$("fy").disabled=false}};
+}
+async function save(){
+  const values={};document.querySelectorAll("[data-h]").forEach(i=>values[i.dataset.h]=i.value.trim());
+  if(!Object.values(values)[0])return toast("Please fill in the first field");
+  $("bS").disabled=true;$("bS").textContent="Saving…";
+  try{await api("add",{values});toast("Saved to Google Sheets ✓");setTimeout(()=>location.href="clients.html?new=1",900)}
+  catch(e){toast(e.message);$("bS").disabled=false;$("bS").textContent="Save client"}
+}
+init();
+</script></body></html>
